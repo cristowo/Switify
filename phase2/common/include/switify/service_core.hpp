@@ -31,6 +31,9 @@ class ServiceCore {
   uint64_t capabilities() const;
   SwitifyIpcBrowseHeader browseHeader() const;
   bool browseItem(uint32_t index, SwitifyIpcBrowseItem& item) const;
+  // A collection item's URI or picture URL (SwitchU's pinned playlists).
+  bool browseText(uint32_t index, bool image, SwitifyIpcBrowseText& out) const;
+  SwitifyIpcBrowseText pinText(uint32_t what) const;
 
   void publishServiceState(SwitifyServiceState state, uint64_t monotonicMs);
   void publishPlaybackState(SwitifyPlaybackState state, uint32_t positionMs,
@@ -56,6 +59,11 @@ class ServiceCore {
                      uint32_t depth, uint64_t monotonicMs);
   bool publishBrowseError(uint64_t generation, std::string_view message,
                           uint64_t monotonicMs);
+  // After publishBrowse(), for each item that is a collection.
+  void publishBrowseRef(uint64_t generation, size_t index,
+                        std::string_view uri, std::string_view image);
+  void publishPin(uint32_t state, bool current, std::string_view uri,
+                  std::string_view name, std::string_view image);
 
   void configureCommands(bool accepting, uint64_t capabilities,
                          uint64_t monotonicMs);
@@ -85,6 +93,13 @@ class ServiceCore {
   uint64_t nextCommandSequence = 1;
   SwitifyIpcBrowseHeader browser{};
   std::array<SwitifyIpcBrowseItem, 32> browseItems{};
+  std::array<std::array<char, 72>, 32> browseUris{};
+  std::array<std::array<char, 192>, 32> browseImages{};
+  uint32_t pinState = SwitifyPinState_Idle;
+  uint32_t pinFlags = 0;
+  std::array<char, 72> pinUri{};
+  std::array<char, 80> pinName{};
+  std::array<char, 192> pinImage{};
   uint64_t nextBrowseGeneration = 1;
 };
 

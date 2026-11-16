@@ -203,6 +203,8 @@ bool ServiceCore::publishBrowse(uint64_t generation, std::string_view title,
     browseItems[index].abi_version = SWITIFY_IPC_BROWSE_ABI_VERSION;
     browseItems[index].generation = generation;
     browseItems[index].index = static_cast<uint32_t>(index);
+    browseUris[index][0] = '\0';
+    browseImages[index][0] = '\0';
   }
   browser.state = SwitifyBrowseState_Ready;
   browser.depth = depth;
@@ -226,6 +228,59 @@ bool ServiceCore::publishBrowseError(uint64_t generation,
   return true;
 }
 
+void ServiceCore::publishBrowseRef(uint64_t generation, size_t index,
+                                   std::string_view uri,
+                                   std::string_view image) {
+  std::scoped_lock lock(mutex);
+  if (browser.generation != generation || index >= browseItems.size()) return;
+  copyText(browseUris[index].data(), browseUris[index].size(), uri);
+  // A URL cut short is no URL.
+  copyText(browseImages[index].data(), browseImages[index].size(),
+           image.size() < browseImages[index].size() ? image
+                                                     : std::string_view{});
+}
+
+bool ServiceCore::browseText(uint32_t index, bool image,
+                             SwitifyIpcBrowseText& out) const {
+  std::scoped_lock lock(mutex);
+  if (browser.state != SwitifyBrowseState_Ready || index >= browser.item_count)
+    return false;
+  out = {};
+  out.struct_size = sizeof(out);
+  out.abi_version = SWITIFY_IPC_BROWSE_ABI_VERSION;
+  out.generation = browser.generation;
+  out.kind = browseItems[index].kind;
+  const char* text = image ? browseImages[index].data() : browseUris[index].data();
+  copyText(out.text, sizeof(out.text), text);
+  return true;
+}
+
+void ServiceCore::publishPin(uint32_t state, bool current,
+                             std::string_view uri, std::string_view name,
+                             std::string_view image) {
+  std::scoped_lock lock(mutex);
+  pinState = state;
+  pinFlags = current ? SWITIFY_PIN_FLAG_CURRENT : 0u;
+  copyText(pinUri.data(), pinUri.size(), uri);
+  copyText(pinName.data(), pinName.size(), name);
+  copyText(pinImage.data(), pinImage.size(),
+           image.size() < pinImage.size() ? image : std::string_view{});
+}
+
+SwitifyIpcBrowseText ServiceCore::pinText(uint32_t what) const {
+  std::scoped_lock lock(mutex);
+  SwitifyIpcBrowseText out{};
+  out.struct_size = sizeof(out);
+  out.abi_version = SWITIFY_IPC_BROWSE_ABI_VERSION;
+  out.kind = pinState;
+  out.flags = pinFlags;
+  const char* text = what == SwitifyPinInfo_Name    ? pinName.data()
+                     : what == SwitifyPinInfo_Image ? pinImage.data()
+                                                    : pinUri.data();
+  copyText(out.text, sizeof(out.text), text);
+  return out;
+}
+
 void ServiceCore::configureCommands(bool accepting, uint64_t capabilities,
                                     uint64_t monotonicMs) {
   std::scoped_lock lock(mutex);
@@ -243,7 +298,8 @@ bool ServiceCore::isControlCommand(SwitifyIpcCommand command) {
           command <= SwitifyIpcCommand_SetAudioQuality) ||
          (command >= SwitifyIpcCommand_BrowseHome &&
           command <= SwitifyIpcCommand_BrowseQueue) ||
-         command == SwitifyIpcCommand_ReloadCurrent;
+         command == SwitifyIpcCommand_ReloadCurrent ||
+         command == SwitifyIpcCommand_PlayUri;
 }
 
 SwitifyControlResult ServiceCore::validate(SwitifyIpcCommand command,
@@ -343,6 +399,14 @@ SwitifyControlResult ServiceCore::submitBrowse(
                               static_cast<size_t>(queryEnd - request.query)));
     commands[tail].sequence = nextCommandSequence++;
     ++commandCount;
+    if (command == SwitifyIpcCommand_PlayUri) {
+      const std::string_view query(commands[tail].query.data());
+      pinState = SwitifyPinState_Loading;
+      pinFlags = 0;
+      copyText(pinUri.data(), pinUri.size(), query.substr(0, query.find('\n')));
+      pinName[0] = '\0';
+      pinImage[0] = '\0';
+    }
   }
   status.last_result = result;
   changedLocked(monotonicMs);

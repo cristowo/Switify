@@ -2757,6 +2757,14 @@ void SpotifyEngine::fetchPlaylistTrackPage(
             {"enableWatchFeedEntrypoint", false}};
         const auto json =
             Json::parse(partnerRequest("fetchPlaylist", variables.dump()));
+        if (const Json* playlist = jsonPath(json, {"data", "playlistV2"})) {
+          result.value.notFound =
+              jsonString(*playlist, "__typename") == "NotFound";
+          result.value.collectionName = jsonString(*playlist, "name");
+          result.value.collectionImageUrl = partnerImage(*playlist);
+        } else {
+          result.value.notFound = true;
+        }
         sourceCount = appendPartnerTrackPage(
             jsonPath(json, {"data", "playlistV2", "content"}),
             result.value.tracks, seen);

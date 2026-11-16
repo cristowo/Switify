@@ -54,7 +54,35 @@ typedef enum SwitifyIpcCommand {
     SwitifyIpcCommand_GetAudioLevels = 38,
     // Once there is internet again, start the current song afresh at its position.
     SwitifyIpcCommand_ReloadCurrent = 39,
+    // SwitchU fork: a playlist (album, artist...) pinned on HOME. A browse
+    // item's Spotify URI and its picture's URL, by item index:
+    SwitifyIpcCommand_GetBrowseItemUri = 40,
+    SwitifyIpcCommand_GetBrowseItemImage = 41,
+    // Play one by its URI. A browse request whose query is "uri\nname".
+    SwitifyIpcCommand_PlayUri = 42,
+    // What became of the last PlayUri. Value: SwitifyPinInfo.
+    SwitifyIpcCommand_GetPinInfo = 43,
 } SwitifyIpcCommand;
+
+typedef enum SwitifyPinInfo {
+    SwitifyPinInfo_Uri = 0,
+    SwitifyPinInfo_Name = 1,  // as Spotify has it now
+    SwitifyPinInfo_Image = 2, // same
+} SwitifyPinInfo;
+
+typedef enum SwitifyPinState {
+    SwitifyPinState_Idle = 0,
+    SwitifyPinState_Loading = 1,
+    SwitifyPinState_Started = 2,
+    // Spotify has no such playlist for this account (deleted, private), or it
+    // is empty.
+    SwitifyPinState_Unavailable = 3,
+    // Not known: no connection, or the request failed.
+    SwitifyPinState_Failed = 4,
+} SwitifyPinState;
+
+// SwitifyIpcBrowseText.flags of a pin: what plays now is still that source.
+#define SWITIFY_PIN_FLAG_CURRENT 1u
 
 typedef enum SwitifyIpcCapability {
     SwitifyIpcCapability_Status = UINT64_C(1) << 0u,
@@ -164,6 +192,17 @@ typedef struct SwitifyIpcBrowseRequest {
     char query[SWITIFY_IPC_BROWSE_QUERY_SIZE];
 } SwitifyIpcBrowseRequest;
 
+// One text of a browse item or of the pin: kind is the item's
+// SwitifyBrowseItemKind, or the pin's SwitifyPinState.
+typedef struct SwitifyIpcBrowseText {
+    uint32_t struct_size;
+    uint32_t abi_version;
+    uint64_t generation;
+    uint32_t kind;
+    uint32_t flags;
+    char text[192];
+} SwitifyIpcBrowseText;
+
 typedef struct SwitifyIpcAudioLevels {
     uint8_t bands[32]; // 0-255, from 50 Hz to 16 kHz
 } SwitifyIpcAudioLevels;
@@ -202,6 +241,8 @@ static_assert(sizeof(SwitifyIpcBrowseItem) == SWITIFY_IPC_BROWSE_ITEM_SIZE,
               "Switify browse item ABI changed");
 static_assert(sizeof(SwitifyIpcBrowseRequest) == 144,
               "Switify browse request ABI changed");
+static_assert(sizeof(SwitifyIpcBrowseText) == 216,
+              "Switify browse text ABI changed");
 static_assert(sizeof(SwitifyIpcAudioLevels) == 32,
               "Switify audio levels ABI changed");
 #endif

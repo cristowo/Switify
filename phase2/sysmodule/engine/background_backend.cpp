@@ -112,8 +112,9 @@ void BackgroundBackend::stop() {
 }
 
 void BackgroundBackend::process(const ControlMessage& message) {
-  if (message.command >= SwitifyIpcCommand_BrowseHome &&
-      message.command <= SwitifyIpcCommand_BrowseQueue) {
+  if ((message.command >= SwitifyIpcCommand_BrowseHome &&
+       message.command <= SwitifyIpcCommand_BrowseQueue) ||
+      message.command == SwitifyIpcCommand_PlayUri) {
     core.publishResult(processBrowse(message), monotonicMs());
     publishSnapshot();
     return;
@@ -253,6 +254,12 @@ uint64_t BackgroundBackend::beginChild(std::string_view title,
 }
 
 void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
+  struct Ref {
+    size_t index;
+    std::string uri;
+    std::string image;
+  };
+  std::vector<Ref> refs;
   std::vector<SwitifyIpcBrowseItem> items;
   std::string title;
   std::string subtitle;
@@ -370,6 +377,8 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
           break;
         case BrowseEntryType::Collection:
           item.kind = collectionKind(entry.collection.kind);
+          refs.push_back({index, entry.collection.uri,
+                          entry.collection.imageUrl});
           break;
       }
       copyBrowseText(item.name, sizeof(item.name), entry.name);
@@ -392,6 +401,8 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
   }
   core.publishBrowse(generation, title, subtitle, items.data(), items.size(),
                      depth, monotonicMs());
+  for (const auto& ref : refs)
+    core.publishBrowseRef(generation, ref.index, ref.uri, ref.image);
 }
 
 void BackgroundBackend::failBrowse(uint64_t generation,
@@ -830,8 +841,16 @@ void BackgroundBackend::browseCurrentPlaylist(bool queue) {
 
 SwitifyControlResult BackgroundBackend::processBrowse(
     const ControlMessage& message) {
-  if (engine.state() != SpotifyEngine::State::Ready)
+  if (engine.state() != SpotifyEngine::State::Ready) {
+    if (message.command == SwitifyIpcCommand_PlayUri) {
+      const std::string_view query(message.query.data(),
+                                   strnlen(message.query.data(),
+                                           message.query.size()));
+      core.publishPin(SwitifyPinState_Failed, false,
+                      query.substr(0, query.find('\n')), {}, {});
+    }
     return SwitifyControlResult_BackendUnavailable;
+  }
   switch (message.command) {
     case SwitifyIpcCommand_BrowseHome:
       requestHome();
@@ -859,10 +878,130 @@ SwitifyControlResult BackgroundBackend::processBrowse(
     case SwitifyIpcCommand_BrowseQueue:
       browseCurrentPlaylist(true);
       break;
+    case SwitifyIpcCommand_PlayUri:
+      playUri(std::string(message.query.data(),
+                          strnlen(message.query.data(),
+                                  message.query.size())));
+      break;
     default:
       return SwitifyControlResult_InvalidCommand;
   }
   return SwitifyControlResult_Ok;
+}
+
+void BackgroundBackend::playUri(const std::string& request) {
+  const size_t split = request.find('\n');
+  SpotifyEngine::Collection collection;
+  collection.uri = request.substr(0, split);
+  collection.name =
+      split == std::string::npos ? std::string() : request.substr(split + 1);
+  const size_t colon = collection.uri.rfind(':');
+  collection.id = colon == std::string::npos ? collection.uri
+                                             : collection.uri.substr(colon + 1);
+  const auto is = [&](const char* prefix) {
+    return collection.uri.rfind(prefix, 0) == 0;
+  };
+  if (is("spotify:playlist:")) {
+    collection.kind = SpotifyEngine::Collection::Kind::PLAYLIST;
+  } else if (is("spotify:album:")) {
+    collection.kind = SpotifyEngine::Collection::Kind::ALBUM;
+  } else if (is("spotify:artist:")) {
+    collection.kind = SpotifyEngine::Collection::Kind::ARTIST;
+  } else if (is("spotify:show:")) {
+    collection.kind = SpotifyEngine::Collection::Kind::SHOW;
+  } else if (is("spotify:collection:")) {
+    collection.kind = SpotifyEngine::Collection::Kind::LIKED;
+  } else {
+    nxlog::pushf("Pin: not a URI that can be played: %s",
+                 collection.uri.c_str());
+    core.publishPin(SwitifyPinState_Unavailable, false, collection.uri,
+                    collection.name, {});
+    return;
+  }
+
+  uint64_t request_id = 0;
+  {
+    std::scoped_lock lock(pinMutex);
+    pin = {};
+    pin.state = SwitifyPinState_Loading;
+    pin.request = request_id = monotonicMs() | 1u;
+    pin.uri = collection.uri;
+    pin.name = collection.name;
+  }
+  pinCurrentPublished = false;
+  core.publishPin(SwitifyPinState_Loading, false, collection.uri,
+                  collection.name, {});
+  nxlog::pushf("Pin: loading %s", collection.uri.c_str());
+  engine.fetchPlaylistTrackPage(
+      collection, 0, RemoteTrackPageSize,
+      [this, request_id](SpotifyEngine::Result<SpotifyEngine::TrackPage> result) {
+        // On a worker: only note the answer. The engine thread starts it
+        // (pollPendingPin), as it does every other playback.
+        std::scoped_lock lock(pinMutex);
+        if (pin.request != request_id) return;
+        if (!result.ok()) {
+          pin.state = SwitifyPinState_Failed;
+          nxlog::pushf("Pin: failed: %s", result.error.c_str());
+        } else if (result.value.notFound || result.value.tracks.empty()) {
+          pin.state = SwitifyPinState_Unavailable;
+          nxlog::pushf("Pin: unavailable (not found=%d)",
+                       result.value.notFound ? 1 : 0);
+        } else {
+          if (!result.value.collectionName.empty())
+            pin.name = result.value.collectionName;
+          pin.image = result.value.collectionImageUrl;
+          pin.tracks = std::move(result.value.tracks);
+        }
+        pin.ready = true;
+      });
+}
+
+void BackgroundBackend::pollPendingPin() {
+  std::vector<SpotifyEngine::Track> tracks;
+  std::string uri, name, image;
+  uint32_t state = SwitifyPinState_Idle;
+  {
+    std::scoped_lock lock(pinMutex);
+    if (!pin.ready) return;
+    pin.ready = false;
+    tracks = std::move(pin.tracks);
+    pin.tracks.clear();
+    if (!tracks.empty()) pin.state = SwitifyPinState_Started;
+    state = pin.state;
+    uri = pin.uri;
+    name = pin.name;
+    image = pin.image;
+  }
+  if (!tracks.empty()) {
+    // With shuffle on, not always the first song.
+    const size_t start = engine.nowPlaying().shuffle
+                             ? static_cast<size_t>(monotonicMs()) % tracks.size()
+                             : 0;
+    nxlog::pushf("Pin: playing \"%s\", %u tracks from %u", name.c_str(),
+                 static_cast<unsigned>(tracks.size()),
+                 static_cast<unsigned>(start + 1));
+    engine.playTracks(std::move(tracks), start, name);
+  }
+  pinCurrentPublished = state == SwitifyPinState_Started;
+  core.publishPin(state, pinCurrentPublished, uri, name, image);
+}
+
+void BackgroundBackend::publishPin() {
+  // "Current" ends once something else plays: the session then has another name.
+  std::string uri, name, image;
+  {
+    std::scoped_lock lock(pinMutex);
+    if (pin.state != SwitifyPinState_Started) return;
+    uri = pin.uri;
+    name = pin.name;
+    image = pin.image;
+  }
+  const auto playback = engine.nowPlaying();
+  const bool current =
+      playback.hasTrack && engine.playbackSessionInfo().name == name;
+  if (current == pinCurrentPublished) return;
+  pinCurrentPublished = current;
+  core.publishPin(SwitifyPinState_Started, current, uri, name, image);
 }
 
 void BackgroundBackend::publishArtworkUrl(const std::string& url) {
@@ -1053,10 +1192,12 @@ void BackgroundBackend::run() {
            ++processed)
         process(message);
       pollPendingReload();
+      pollPendingPin();
 
       const auto now = std::chrono::steady_clock::now();
       if (now >= nextSnapshot) {
         publishSnapshot();
+        publishPin();
         nextSnapshot = now + SnapshotInterval;
       }
       if (now >= nextResourceLog) {

@@ -109,6 +109,10 @@ class BackgroundBackend {
   void backBrowse(uint64_t generation);
   void playBrowseItem(uint64_t generation, uint32_t index);
   void browseCurrentPlaylist(bool queue);
+  // SwitchU's pinned playlist: "uri\nname". Fetched on a worker, started here.
+  void playUri(const std::string& request);
+  void pollPendingPin();
+  void publishPin();
   BrowsePage buildHomeRoot(const SpotifyEngine::HomeData& data) const;
   BrowsePage buildLibraryRoot(const SpotifyEngine::LibraryData& data) const;
   BrowsePage buildSearchRoot(const SpotifyEngine::SearchResults& data,
@@ -137,6 +141,18 @@ class BackgroundBackend {
   SpotifyEngine::LibraryData libraryCache;
   SpotifyEngine::SearchResults searchCache;
   std::string searchQuery;
+  struct Pin {
+    uint32_t state = SwitifyPinState_Idle;
+    uint64_t request = 0; // a newer PlayUri outdates an older answer
+    std::string uri;
+    std::string name;
+    std::string image;
+    bool ready = false; // tracks fetched, waiting for the engine thread
+    std::vector<SpotifyEngine::Track> tracks;
+  };
+  std::mutex pinMutex;
+  Pin pin;
+  bool pinCurrentPublished = false;
 };
 
 }  // namespace switify::phase2

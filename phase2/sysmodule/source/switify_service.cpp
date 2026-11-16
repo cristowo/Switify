@@ -119,12 +119,29 @@ Result handle(void*, const SwitifyIpcServerRequest* request, uint8_t* output,
         return MAKERESULT(Module_Libnx, LibnxError_NotFound);
       return writeOutput(output, outputSize, item);
     }
+    case SwitifyIpcCommand_GetBrowseItemUri:
+    case SwitifyIpcCommand_GetBrowseItemImage: {
+      uint32_t index = 0;
+      SwitifyIpcBrowseText text{};
+      if (!readU32(request, index) ||
+          !serviceCore->browseText(
+              index, command == SwitifyIpcCommand_GetBrowseItemImage, text))
+        return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+      return writeOutput(output, outputSize, text);
+    }
+    case SwitifyIpcCommand_GetPinInfo: {
+      uint32_t what = 0;
+      if (!readU32(request, what))
+        return controlResult(SwitifyControlResult_InvalidArgument);
+      return writeOutput(output, outputSize, serviceCore->pinText(what));
+    }
     default:
       break;
   }
 
-  if (command >= SwitifyIpcCommand_BrowseHome &&
-      command <= SwitifyIpcCommand_BrowseQueue) {
+  if ((command >= SwitifyIpcCommand_BrowseHome &&
+       command <= SwitifyIpcCommand_BrowseQueue) ||
+      command == SwitifyIpcCommand_PlayUri) {
     SwitifyIpcBrowseRequest browseRequest{};
     if (!readBrowseRequest(request, browseRequest))
       return controlResult(SwitifyControlResult_InvalidArgument);

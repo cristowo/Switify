@@ -125,6 +125,11 @@ class SpotifyEngine {
     size_t offset = 0;
     size_t nextOffset = 0;
     bool hasMore = false;
+    // A playlist's, as Spotify has them now (may be empty).
+    std::string collectionName;
+    std::string collectionImageUrl;
+    // Spotify answered that there is no such playlist for this account.
+    bool notFound = false;
   };
 
   struct HomeData {
