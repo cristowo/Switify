@@ -9,6 +9,17 @@ class NetworkHold {
 public:
     // Called every loop: true while playing, false when paused or stopped.
     void want(bool on) {
+        // The console can let go of a submitted request (Wi-Fi lost, a sleep):
+        // it goes back to "not submitted" and nothing would ask again. Ask
+        // again then, every few seconds, until the console takes it.
+        if (on && held_) {
+            if (armTicksToNs(armGetSystemTick() - checkedAt_) < 3000000000ULL) return;
+            checkedAt_ = armGetSystemTick();
+            NifmRequestState s = NifmRequestState_Invalid;
+            if (R_SUCCEEDED(nifmGetRequestState(&request_, &s)) && s == NifmRequestState_Unknown1)
+                nifmRequestSubmit(&request_);
+            return;
+        }
         if (on == held_) return;
         if (on) {
             if (!ready_) {
@@ -40,6 +51,7 @@ public:
 
 private:
     NifmRequest request_{};
+    u64 checkedAt_ = 0;
     bool held_ = false;
     bool ready_ = false;
 };
