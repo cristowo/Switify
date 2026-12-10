@@ -3,6 +3,7 @@
 #include "NXConsoleLog.h"
 #include "TrackPlayer.h"
 #include "app_settings.hpp"
+#include "network_hold.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -1027,6 +1028,17 @@ void BackgroundBackend::publishArtworkUrl(const std::string& url) {
 void BackgroundBackend::publishSnapshot() {
   const auto state = engine.state();
   const auto playback = engine.nowPlaying();
+  // The Wi-Fi stays up while a song plays: in a game that does not use the
+  // network nothing else asks for it, and the console dropped it a minute in.
+  // ponytail: one hold for the process's life; a member if the backend ever
+  // needs more than one.
+  static NetworkHold network;
+  network.want(playback.hasTrack && !playback.paused);
+  static int lastNetworkState = -1; // 0 none, 2 on hold, 3 available
+  if (const int networkState = network.state(); networkState != lastNetworkState) {
+    nxlog::pushf("Network request state %d", networkState);
+    lastNetworkState = networkState;
+  }
   const auto session = engine.playbackSessionInfo();
   const uint64_t now = monotonicMs();
 
