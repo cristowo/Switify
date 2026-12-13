@@ -751,9 +751,12 @@ void BackgroundBackend::changeRemoteBrowsePage(size_t offset) {
         core.beginBrowse(title, subtitle, depth, monotonicMs());
     generation = activeBrowseGeneration;
   }
+  // A copy, not a move: the arguments' order is the compiler's, and GCC
+  // built the callback first, leaving the collection passed by reference
+  // empty (Spotify then refused the next page: no playlist URI).
   engine.fetchPlaylistTrackPage(
       collection, offset, RemoteTrackPageSize,
-      [this, generation, depth, collection = std::move(collection)](
+      [this, generation, depth, collection](
           SpotifyEngine::Result<SpotifyEngine::TrackPage> result) {
         if (!result.ok()) {
           failBrowse(generation, result.error);

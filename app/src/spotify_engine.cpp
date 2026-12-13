@@ -2793,7 +2793,11 @@ void SpotifyEngine::fetchPlaylistTrackPage(
                    result.value.hasMore ? ", more available" : "");
     } catch (const std::exception& error) {
       result.error = error.what();
-      nxlog::pushf("Collection page fetch failed: %s", error.what());
+      // Which one, and what was asked: the error alone does not say.
+      nxlog::pushf("Collection page fetch failed: \"%s\" kind=%d id=%s uri=%s offset=%u: %s",
+                   collection.name.c_str(), static_cast<int>(collection.kind),
+                   collection.id.c_str(), collection.uri.c_str(),
+                   static_cast<unsigned>(offset), error.what());
     }
     cb(std::move(result));
   });
