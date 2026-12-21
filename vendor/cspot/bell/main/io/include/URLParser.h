@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdlib>    // for strtol, size_t
-#include <regex>      // for match_results, match_results<>::value_type, sub...
 #include <stdexcept>  // for invalid_argument
 #include <string>     // for string, allocator, operator+, char_traits, oper...
 
@@ -58,34 +57,31 @@ class URLParser {
 
   std::string schema = "http";
   std::string path;
-#ifdef BELL_DISABLE_REGEX
-  void parse(const char* url, std::vector<std::string>& match);
-#else
-  static const std::regex urlParseRegex;
-#endif
 
+  // Switify: split by hand, as "schema://host[:port]" then path and query (the
+  // fragment dropped). libstdc++'s std::regex recursed once per character and
+  // overflowed cspot's 32 KB task stack on a Spotify URL: the console crashed.
   static URLParser parse(const std::string& url) {
     URLParser parser;
 
-    // apply parser.urlParseRegex to url
-#ifdef BELL_DISABLE_REGEX
-    std::vector<std::string> match(6);
-    parser.parse(url.c_str(), match);
-#else
-    std::cmatch match;
-    std::regex_match(url.c_str(), match, parser.urlParseRegex);
-#endif
-
-    if (match.size() < 3) {
-      throw std::invalid_argument("Invalid URL");
+    const auto schemaEnd = url.find("://");
+    size_t hostStart = 0;
+    if (schemaEnd != std::string::npos &&
+        url.find_first_of("/?#") > schemaEnd) {
+      parser.schema = url.substr(0, schemaEnd);
+      hostStart = schemaEnd + 3;
+    } else {
+      parser.schema.clear();
     }
-
-    parser.schema = match[1];
-    parser.host = match[2];
-    parser.path = match[3];
-
-    if (match[4] != "") {
-      parser.path += match[4];
+    const auto pathStart = url.find_first_of("/?#", hostStart);
+    parser.host = url.substr(hostStart, pathStart == std::string::npos
+                                            ? std::string::npos
+                                            : pathStart - hostStart);
+    if (pathStart != std::string::npos) {
+      const auto fragment = url.find('#', pathStart);
+      parser.path = url.substr(pathStart, fragment == std::string::npos
+                                              ? std::string::npos
+                                              : fragment - pathStart);
     }
 
     // check if parser.host contains ':'
