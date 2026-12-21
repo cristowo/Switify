@@ -245,6 +245,9 @@ void QueuedTrack::stepParseMetadata(Track* pbTrack, Episode* pbEpisode) {
 void QueuedTrack::stepLoadAudioFile(
     std::mutex& trackListMutex,
     std::shared_ptr<bell::WrappedSemaphore> updateSemaphore) {
+  // Before the request: a send failure answers at once, and this used to
+  // overwrite that answer, leaving the track pending forever.
+  state = State::PENDING_KEY;
   // Request audio key
   this->pendingAudioKeyRequest = ctx->session->requestAudioKey(
       trackId, fileId,
@@ -262,6 +265,8 @@ void QueuedTrack::stepLoadAudioFile(
               std::vector<uint8_t>(audioKey.begin() + 4, audioKey.end());
 
           state = State::CDN_REQUIRED;
+        } else if (!ctx->session->isOnline()) {
+          state = State::KEY_REQUIRED;  // the connection dropped: ask again
         } else {
           CSPOT_LOG(error, "Failed to get audio key");
           state = State::FAILED;
@@ -269,8 +274,6 @@ void QueuedTrack::stepLoadAudioFile(
         }
         updateSemaphore->give();
       });
-
-  state = State::PENDING_KEY;
 }
 
 void QueuedTrack::stepLoadCDNUrl(const std::string& accessKey) {
@@ -311,6 +314,7 @@ void QueuedTrack::stepLoadCDNUrl(const std::string& accessKey) {
     loadedSemaphore->give();
   } catch (...) {
     CSPOT_LOG(error, "Cannot fetch CDN URL");
+    if (!ctx->session->isOnline()) return;  // still CDN_REQUIRED: retried
     state = State::FAILED;
     loadedSemaphore->give();
   }
@@ -342,6 +346,11 @@ void QueuedTrack::stepLoadMetadata(
     std::scoped_lock lock(trackListMutex);
 
     if (res.parts.size() == 0) {
+      if (res.fail && !ctx->session->isOnline()) {
+        state = State::QUEUED;  // the connection dropped: ask again
+        updateSemaphore->give();
+        return;
+      }
       // Invalid metadata, cannot proceed
       state = State::FAILED;
       updateSemaphore->give();
@@ -363,12 +372,10 @@ void QueuedTrack::stepLoadMetadata(
 
     updateSemaphore->give();
   };
-  // Execute the request
+  // Pending before the request: see stepLoadAudioFile.
+  state = State::PENDING_META;
   pendingMercuryRequest = ctx->session->execute(
       MercurySession::RequestType::GET, requestUrl, responseHandler);
-
-  // Set the state to pending
-  state = State::PENDING_META;
 }
 
 TrackQueue::TrackQueue(std::shared_ptr<cspot::Context> ctx,
@@ -419,6 +426,9 @@ void TrackQueue::runTask() {
     processSemaphore->twait(100);
     if (!isRunning)
       break;
+    // Offline: every request would fail at once. Wait for the reconnect.
+    if (!ctx->session->isOnline())
+      continue;
 
     int loadedIndex = currentTracksIndex;
 
@@ -544,6 +554,15 @@ void TrackQueue::processTrack(std::shared_ptr<QueuedTrack> track) {
         }
       }
       break;
+    case QueuedTrack::State::FAILED: {
+      // The player skips an unplayable track and needs the one after it.
+      // Only a playable track used to queue its successor, so failures at
+      // the end of the preload window stopped playback for good.
+      std::scoped_lock lock(tracksMutex);
+      if (!preloadedTracks.empty() && preloadedTracks.back() == track)
+        queueNextTrack(preloadedTracks.size());
+      break;
+    }
     default:
       // Do not perform any action
       break;

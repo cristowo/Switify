@@ -58,6 +58,9 @@ void MercurySession::runTask() {
       }
     } catch (const std::runtime_error& e) {
       CSPOT_LOG(error, "Error while receiving packet: %s", e.what());
+      // Offline before the pending requests fail: their tracks wait for the
+      // reconnect instead of being given up as unplayable.
+      isReconnecting = true;
       failAllPending();
 
       if (!isRunning)

@@ -8,6 +8,7 @@
 
 #include "BellLogger.h"        // for AbstractLogger
 #include "BellUtils.h"         // for BELL_SLEEP_MS
+#include "CSpotContext.h"      // for Context::session
 #include "Logger.h"            // for CSPOT_LOG
 #include "Packet.h"            // for cspot
 #include "TrackQueue.h"        // for CDNTrackStream, CDNTrackStream::TrackInfo
@@ -167,7 +168,8 @@ void TrackPlayer::runTask() {
              track->state != QueuedTrack::State::FAILED && isRunning &&
              !pendingReset && waitedMs < 20000) {
         track->loadedSemaphore->twait(500);
-        waitedMs += 500;
+        // Offline time doesn't count: the track loads once it reconnects.
+        if (ctx->session->isOnline()) waitedMs += 500;
       }
 
       if (track->state != QueuedTrack::State::READY) {
