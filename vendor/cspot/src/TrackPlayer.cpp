@@ -166,7 +166,7 @@ void TrackPlayer::runTask() {
       int waitedMs = 0;
       while (track->state != QueuedTrack::State::READY &&
              track->state != QueuedTrack::State::FAILED && isRunning &&
-             !pendingReset && waitedMs < 20000) {
+             !pendingReset && waitedMs < (track->keyRefused ? 90000 : 20000)) {
         track->loadedSemaphore->twait(500);
         // Offline time doesn't count: the track loads once it reconnects.
         if (ctx->session->isOnline()) waitedMs += 500;

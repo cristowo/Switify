@@ -2,6 +2,7 @@
 
 #include "NXConsoleLog.h"
 #include "TrackPlayer.h"
+#include "TrackQueue.h"
 #include "app_settings.hpp"
 #include "network_hold.hpp"
 
@@ -1116,6 +1117,10 @@ void BackgroundBackend::pollPendingReload() {
   if (reloading != reloadingPublished) {
     reloadingPublished = reloading;
     core.publishReloading(reloading, monotonicMs());
+  }
+  if (const bool refused = cspot::audioKeysRefused; refused != refusedPublished) {
+    refusedPublished = refused;
+    core.publishRefused(refused, monotonicMs());
   }
 
   if (!reloadPending) return;

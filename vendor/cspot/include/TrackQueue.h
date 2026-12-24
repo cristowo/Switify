@@ -2,6 +2,7 @@
 
 #include <stddef.h>  // for size_t
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -32,6 +33,10 @@ struct TrackInfo {
   void loadPbEpisode(Episode* pbEpisode, const std::vector<uint8_t>& gid);
 };
 
+// SwitchU fork: Spotify refuses the audio keys; true from a refusal until the
+// next key it gives.
+inline std::atomic<bool> audioKeysRefused = false;
+
 // SwitchU fork: shared_from_this, so Spotify's late answers can tell whether
 // the track still exists (skipping fast freed it under them: a crash).
 class QueuedTrack : public std::enable_shared_from_this<QueuedTrack> {
@@ -59,6 +64,9 @@ class QueuedTrack : public std::enable_shared_from_this<QueuedTrack> {
   uint32_t requestedPosition;
   std::string identifier;
   bool loading = false;
+  // SwitchU fork: Spotify said no to this song's audio key and is being asked
+  // again (TrackPlayer waits longer for it).
+  std::atomic<bool> keyRefused = false;
 
   // Will return nullptr if the track is not ready
   std::shared_ptr<cspot::CDNAudioFile> getAudioFile();
@@ -83,6 +91,7 @@ class QueuedTrack : public std::enable_shared_from_this<QueuedTrack> {
 
   uint64_t pendingMercuryRequest = 0;
   uint32_t pendingAudioKeyRequest = 0;
+  std::chrono::steady_clock::time_point firstKeyRequest{}, nextKeyRequest{};
 
   std::vector<uint8_t> trackId, fileId, audioKey;
   std::string cdnUrl;

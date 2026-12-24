@@ -165,6 +165,12 @@ void ServiceCore::publishReloading(bool reloading, uint64_t monotonicMs) {
   changedLocked(monotonicMs);
 }
 
+void ServiceCore::publishRefused(bool refused, uint64_t monotonicMs) {
+  std::scoped_lock lock(mutex);
+  setFlagLocked(SwitifyStatusFlag_Refused, refused);
+  changedLocked(monotonicMs);
+}
+
 void ServiceCore::publishResult(SwitifyControlResult result,
                                 uint64_t monotonicMs) {
   std::scoped_lock lock(mutex);

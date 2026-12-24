@@ -30,6 +30,12 @@ like the original. Only the background service needs to be replaced.
   freed under the answer (`free` in `QueuedTrack::stepParseMetadata`). Those
   answers now hold the track through a `weak_ptr` and drop it if it is gone
   (`TrackQueue.cpp`).
+- **A refused audio key is asked for again.** Spotify may answer a song's key request
+  with a refusal; the song was skipped at once, and so was the whole queue, in
+  silence. The reason is logged now. Reason 2 is asked again for up to a minute (one
+  request about every ten seconds), any other for five seconds. Status flag
+  `SwitifyStatusFlag_Refused` (bit 9) is set until a key arrives, so SwitchU can say
+  why nothing sounds (`TrackQueue.cpp`).
 - **New IPC command `GetAudioLevels` (38).** Returns 32 band levels of what is
   playing, for SwitchU's bars. They are computed only when requested, so nothing
   runs while a game plays unless a client asks (`switify_service.cpp`,

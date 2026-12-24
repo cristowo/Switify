@@ -129,6 +129,8 @@ typedef enum SwitifyStatusFlag {
     SwitifyStatusFlag_HighQuality = 1u << 7u,
     // SwitchU fork: a song is waiting to be loaded again (after a sleep).
     SwitifyStatusFlag_Reloading = 1u << 8u,
+    // SwitchU fork: Spotify refuses the songs' audio keys: nothing sounds.
+    SwitifyStatusFlag_Refused = 1u << 9u,
 } SwitifyStatusFlag;
 
 typedef enum SwitifyControlResult {

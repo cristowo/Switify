@@ -441,7 +441,7 @@ uint32_t MercurySession::requestAudioKey(const std::vector<uint8_t>& trackId,
       audioKeyCallbacks.erase(requestSequence);
     }
     CSPOT_LOG(error, "Audio key request send failed: %s", error.what());
-    if (audioCallback) audioCallback(false, buffer);
+    if (audioCallback) audioCallback(false, {});
   }
   return requestSequence;
 }

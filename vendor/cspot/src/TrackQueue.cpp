@@ -245,6 +245,10 @@ void QueuedTrack::stepParseMetadata(Track* pbTrack, Episode* pbEpisode) {
 void QueuedTrack::stepLoadAudioFile(
     std::mutex& trackListMutex,
     std::shared_ptr<bell::WrappedSemaphore> updateSemaphore) {
+  const auto askedAt = std::chrono::steady_clock::now();
+  if (askedAt < nextKeyRequest) return;  // refused a moment ago
+  if (firstKeyRequest == std::chrono::steady_clock::time_point{})
+    firstKeyRequest = askedAt;
   // Before the request: a send failure answers at once, and this used to
   // overwrite that answer, leaving the track pending forever.
   state = State::PENDING_KEY;
@@ -261,6 +265,8 @@ void QueuedTrack::stepLoadAudioFile(
 
         if (success) {
           CSPOT_LOG(info, "Got audio key");
+          keyRefused = false;
+          audioKeysRefused = false;
           this->audioKey =
               std::vector<uint8_t>(audioKey.begin() + 4, audioKey.end());
 
@@ -268,9 +274,24 @@ void QueuedTrack::stepLoadAudioFile(
         } else if (!ctx->session->isOnline()) {
           state = State::KEY_REQUIRED;  // the connection dropped: ask again
         } else {
-          CSPOT_LOG(error, "Failed to get audio key");
-          state = State::FAILED;
-          loadedSemaphore->give();
+          // The answer: 4 bytes of sequence, 2 of reason. Reason 2 passes by
+          // itself, reports say within a minute; the others seldom do.
+          const int reason =
+              audioKey.size() >= 6 ? audioKey[4] << 8 | audioKey[5] : 0;
+          const auto now = std::chrono::steady_clock::now();
+          const auto patience = std::chrono::seconds(reason == 2 ? 60 : 5);
+          const bool again = now - firstKeyRequest < patience;
+          CSPOT_LOG(error, "Audio key refused, reason %d: %s", reason,
+                    again ? "asking again" : "giving up on this track");
+          audioKeysRefused = true;
+          keyRefused = again;
+          if (again) {
+            nextKeyRequest = now + std::chrono::seconds(2);
+            state = State::KEY_REQUIRED;
+          } else {
+            state = State::FAILED;
+            loadedSemaphore->give();
+          }
         }
         updateSemaphore->give();
       });

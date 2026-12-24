@@ -37,6 +37,7 @@ class BackgroundBackend {
   std::chrono::steady_clock::time_point stalledSince{};
   bool stalledSeen = false;
   bool reloadingPublished = false;
+  bool refusedPublished = false;
   // The held stream was told to read on; the reload waits for how that went.
   bool retrySent = false;
   std::chrono::steady_clock::time_point retrySentAt{};
