@@ -1,101 +1,14 @@
-<!-- Bloque compartido: es el mismo en cristowo/SwitchU y cristowo/Switify. -->
-# SwitchU + Switify (fork de cristowo)
+# Switify para SwitchU LilyPad
 
-Un menú HOME estilo Wii U para Switch con **música de tres fuentes**: tus canciones,
-**Spotify** y **YouTube Music**, que suenan mientras navegas, en la pantalla de bloqueo y dentro de los juegos.
+El servicio que lleva **Spotify** a [SwitchU LilyPad](https://github.com/cristowo/SwitchU), nuestro menú HOME para Switch.
+Fork de [DomazinUS/Switify](https://github.com/DomazinUS/Switify), rama `switchu`.
 
-| Repositorio | Fork de | Rama | Qué es |
-| --- | --- | --- | --- |
-| [cristowo/SwitchU](https://github.com/cristowo/SwitchU) | [PoloNX/SwitchU](https://github.com/PoloNX/SwitchU) | `master` | El menú HOME |
-| [cristowo/Switify](https://github.com/cristowo/Switify) | [DomazinUS/Switify](https://github.com/DomazinUS/Switify) | `switchu` | El servicio que trae Spotify |
-
-## 🎵 Música
-
-| Canciones del menú | Spotify | YouTube Music |
-| --- | --- | --- |
-| ![Reproductor con las canciones del menú](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-songs.jpg) | ![Reproductor con Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-spotify.jpg) | ![Reproductor con YouTube Music](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-youtube.jpg) |
-
-- **L / R** cambia de fuente. Buscar, playlists, cola (**Y** mueve canciones) y barras de espectro reales.
-- **YouTube Music sin cuenta**: guarda playlists públicas o pega tus enlaces en `config/SwitchU/ytmusic/links.txt`.
-- Suena también en la pantalla de bloqueo. Spotify y YouTube siguen dentro de los juegos y retoman la canción al despertar.
-- La canción está siempre a mano: el icono de arriba a la izquierda y los ajustes rápidos (**L**).
-
-| La cola | Ajustes rápidos | Pantalla de bloqueo |
-| --- | --- | --- |
-| ![La cola de Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-queue.jpg) | ![Ajustes rápidos con la música](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/quick-settings.jpg) | ![Pantalla de bloqueo con la carátula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-album.jpg) |
-
-## ⚡ Más rápido
-
-Medido en la consola, antes y después de este fork:
-
-| | Antes | Ahora |
-| --- | --- | --- |
-| Congelón al cerrar un juego | 0,25–0,6 s (hasta 1,2 s) | ninguno |
-| Congelón al abrir un juego | 0,24–0,55 s | ninguno |
-| Volver a HOME desde un juego | 1,9–2,2 s | 1,7–2,0 s |
-| La música al volver a HOME | ~1,5 s | ~0,75 s |
-| Iconos de la barra lateral | 90–470 ms | 5–7 ms |
-
-Lo lento (la SD, la red, los avisos al sistema) ya no frena la pantalla, y la música se lee por adelantado.
-
-## Y además
-
-| HOME | Carpetas | Bloqueo |
-| --- | --- | --- |
-| ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![Carpeta de Metal Slug en HOME](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-folder.jpg) | ![Pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock.jpg) |
-
-| | |
+| En el reproductor de HOME | En la pantalla de bloqueo |
 | --- | --- |
-| **Iconos** | De 1x1 a 5x2 en la misma página. Cuadrícula a tu medida, y con **+** mantenido mueves y rellenas páginas. |
-| **Carpetas** | Con su color, el logo como portada y su propia cuadrícula. |
-| **Animaciones** | Elige cómo vuelven los iconos al desbloquear y al cambiar de página: cascada, aparición, fundido o ninguna. |
-| **Bloqueo** | Contraseña opcional, y la música se controla desde ahí (**L / R** y **ZR**). |
-| **Temas** | Cinco propios, con lluvia y nieve animadas, y rotación al azar o por hora. |
-| **Sistema** | Los menús del sistema se abren con un fundido, cerrar un juego pide confirmación, y los botones de energía incluyen Hekate. |
+| ![Spotify en el reproductor de SwitchU LilyPad](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/music-spotify.jpg) | ![La carátula en la pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/lock-album.jpg) |
 
-## Créditos
-
-| Proyecto | Autor | Qué viene de ahí |
-| --- | --- | --- |
-| [SwitchU](https://github.com/PoloNX/SwitchU) | [PoloNX](https://github.com/PoloNX) y colaboradores, entre ellos [bshurikan](https://github.com/bshurikan) | El menú en sí (GPL-3.0). Inspirado en [uLaunch](https://github.com/Xortroll/uLaunch), de Xortroll. |
-| [HomeNX](https://github.com/ad3333m/homenx) | [ad3333m](https://github.com/ad3333m) | Pantalla de bloqueo (de PowerCmptr) y su contraseña, zoom al salir de un juego, nombres personalizados, temperatura. |
-| [CardsNX](https://github.com/ad3333m/CardsNX) | [ad3333m](https://github.com/ad3333m) | Diseño del reproductor, botones de energía con Hekate, fundido a los menús del sistema, certificados HTTPS. |
-| [Switube](https://github.com/dl3g0/Switube) | [dl3g0](https://github.com/dl3g0) | El módulo de YouTube Music (GPL-3.0), en la versión adaptada por HomeNX y CardsNX. |
-| [Switify](https://github.com/DomazinUS/Switify) | HiroshiYamauchi | Spotify (GPL-3.0 / GPL-2.0), sobre [cspot](https://github.com/feelfreelinux/cspot) de feelfreelinux. |
-| [hekate](https://github.com/CTCaer/hekate) | [CTCaer](https://github.com/CTCaer) | El botón Hekate reinicia en su menú. |
-
-Cambios de estos forks: cristowo, con Claude Code (Anthropic). Todo el trabajo original
-pertenece a sus autores y estos forks mantienen sus licencias.
-
-## Instalar
-
-Necesitas una Switch con **Atmosphère**.
-
-**1. SwitchU** (incluye YouTube Music, que no pide cuenta)
-
-Copia en la raíz de la SD las carpetas `atmosphere`, `switch` y `config` de `sd_out`
-(o de la release) y reinicia. SwitchU reemplaza el HOME (`0100000000001000`).
-
-**2. Spotify** (opcional, necesita Spotify Premium)
-
-1. Extrae en la raíz de la SD `Switify-0.7.0.zip` y `Switify-Overlay-0.5.0.zip`, de la
-   [release de Switify](https://github.com/DomazinUS/Switify/releases/latest).
-2. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en
-   *Conectar a un dispositivo* de Spotify. Solo se hace una vez.
-3. Copia el servicio de este fork encima de
-   `atmosphere/contents/4200000000535754/exefs.nsp` (ver *Compilar*). Con el oficial
-   también suena, pero sin barras reales y con cortes al despertar.
-4. Reinicia.
-
-**Dentro de un juego**
-
-| | Sigue sonando | Cambiar canción |
-| --- | --- | --- |
-| Spotify | Sí | Botón HOME, o el overlay **Switify** en [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
-| YouTube Music | Sí | Botón HOME (todavía sin overlay) |
-
-<details>
-<summary><b>Detalles técnicos</b> (Switify, protocolo, compilar)</summary>
+**¿Vienes a instalarlo?** Los pasos están en la [portada de SwitchU LilyPad](https://github.com/cristowo/SwitchU#-instalar).
+Necesitas Spotify Premium.
 
 ### Cambios en el servicio de Switify
 
@@ -118,21 +31,21 @@ con saltos o silencio al despertar. El overlay y la app oficiales sirven tal cua
 
 ### Compilar
 
-- **SwitchU**: xmake y devkitPro (ver "How to build" más abajo).
-- **Servicio de Switify**: devkitA64 r30 (GCC 16). Desde la raíz de Switify:
+devkitA64 r30 (GCC 16), desde la raíz de este repositorio:
 
-  ```
-  cmake -S phase2/sysmodule -B phase2/build_engine -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
-  ninja -C phase2/build_engine switify-background-package
-  ```
+```
+cmake -S phase2/sysmodule -B phase2/build_engine -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
+ninja -C phase2/build_engine switify-background-package
+```
 
-  Copia `phase2/build_engine/switify-background.nsp` como `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`.
+Copia `phase2/build_engine/switify-background.nsp` como `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`.
 
-</details>
+Spotify en la Switch es obra de HiroshiYamauchi (GPL-3.0 / GPL-2.0), sobre
+[cspot](https://github.com/feelfreelinux/cspot) de feelfreelinux. Cambios de este fork: cristowo, con Claude Code (Anthropic).
 
 ---
 
-<!-- Fin del bloque compartido. Abajo sigue el README original del proyecto. -->
+<!-- Abajo sigue el README original del proyecto. -->
 
 <p align="center">
   <img src="images/Switify_banner.png" alt="Switify" width="760">
