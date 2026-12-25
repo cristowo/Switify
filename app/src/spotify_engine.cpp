@@ -904,6 +904,21 @@ Json libraryRequestVariables(const char* filter, size_t limit) {
               {"withCuration", false}};
 }
 
+// Every playlist is in that answer: none past its limit, none in a folder.
+bool holdsAllPlaylists(const Json* library, size_t limit) {
+  if (!library || !library->is_object()) return false;
+  const auto items = library->find("items");
+  if (items == library->end() || !items->is_array() ||
+      items->size() >= limit || jsonUint(*library, "totalCount") > items->size())
+    return false;
+  return std::none_of(items->begin(), items->end(), [](const Json& item) {
+    const std::string text =
+        item.dump(-1, ' ', false, Json::error_handler_t::replace);
+    return text.find(":folder:") != std::string::npos ||
+           text.find("\"Folder\"") != std::string::npos;
+  });
+}
+
 void appendSavedPodcasts(const Json& json,
                          std::vector<SpotifyEngine::Collection>& output) {
   appendPartnerItems(
@@ -2643,6 +2658,8 @@ void SpotifyEngine::fetchLibrary(
           result.value.playlists, [](const Json& item) {
             return parsePartnerCollection(item, Collection::Kind::PLAYLIST);
           });
+      result.value.allPlaylists = holdsAllPlaylists(
+          jsonPath(playlists, {"data", "me", "libraryV3"}), 50);
       ++successfulSections;
     } catch (const std::exception& error) {
       appendWarning(errors, "Playlists: " + std::string(error.what()));

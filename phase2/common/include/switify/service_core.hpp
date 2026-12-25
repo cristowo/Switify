@@ -57,7 +57,7 @@ class ServiceCore {
   bool publishBrowse(uint64_t generation, std::string_view title,
                      std::string_view subtitle,
                      const SwitifyIpcBrowseItem* items, size_t itemCount,
-                     uint32_t depth, uint64_t monotonicMs);
+                     uint32_t depth, uint64_t monotonicMs, uint32_t flags = 0);
   bool publishBrowseError(uint64_t generation, std::string_view message,
                           uint64_t monotonicMs);
   // After publishBrowse(), for each item that is a collection.

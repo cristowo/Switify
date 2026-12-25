@@ -266,6 +266,7 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
   std::string title;
   std::string subtitle;
   uint32_t depth = 0;
+  uint32_t flags = 0;
   {
     std::scoped_lock lock(browseMutex);
     if (!running.load() || generation != activeBrowseGeneration) return;
@@ -345,6 +346,7 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
     title = currentBrowsePage.title;
     subtitle = currentBrowsePage.subtitle;
     depth = currentBrowsePage.depth;
+    if (currentBrowsePage.allPlaylists) flags |= SwitifyBrowseFlag_AllPlaylists;
     if (currentBrowsePage.remotelyPaged &&
         !currentBrowsePage.entries.empty()) {
       subtitle = std::string(itemTitle) + " " +
@@ -402,7 +404,7 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
     }
   }
   core.publishBrowse(generation, title, subtitle, items.data(), items.size(),
-                     depth, monotonicMs());
+                     depth, monotonicMs(), flags);
   for (const auto& ref : refs)
     core.publishBrowseRef(generation, ref.index, ref.uri, ref.image);
 }
@@ -599,6 +601,7 @@ BackgroundBackend::BrowsePage BackgroundBackend::buildSection(
       break;
     case BrowseSection::LibraryPlaylists:
       for (const auto& item : libraryCache.playlists) addCollection(item);
+      page.allPlaylists = libraryCache.allPlaylists;
       break;
     case BrowseSection::LibraryPodcasts:
       for (const auto& item : libraryCache.podcasts) addCollection(item);

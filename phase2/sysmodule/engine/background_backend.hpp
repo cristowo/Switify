@@ -91,6 +91,7 @@ class BackgroundBackend {
     bool episodePage = false;
     bool remotelyPaged = false;
     bool remoteHasMore = false;
+    bool allPlaylists = false;
     size_t remoteOffset = 0;
     size_t remoteNextOffset = 0;
     SpotifyEngine::Collection remoteCollection;

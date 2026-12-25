@@ -199,7 +199,7 @@ bool ServiceCore::publishBrowse(uint64_t generation, std::string_view title,
                                 std::string_view subtitle,
                                 const SwitifyIpcBrowseItem* items,
                                 size_t itemCount, uint32_t depth,
-                                uint64_t monotonicMs) {
+                                uint64_t monotonicMs, uint32_t flags) {
   std::scoped_lock lock(mutex);
   if (browser.generation != generation) return false;
   const size_t count = std::min(itemCount, browseItems.size());
@@ -214,6 +214,7 @@ bool ServiceCore::publishBrowse(uint64_t generation, std::string_view title,
   }
   browser.state = SwitifyBrowseState_Ready;
   browser.depth = depth;
+  browser.flags = flags;
   browser.item_count = static_cast<uint32_t>(count);
   browser.message[0] = '\0';
   copyText(browser.title, sizeof(browser.title), title);

@@ -161,6 +161,10 @@ typedef enum SwitifyBrowseItemKind {
 #define SWITIFY_IPC_BROWSE_ITEM_SIZE 216u
 #define SWITIFY_IPC_BROWSE_QUERY_SIZE 128u
 
+// The header's flags. The library's playlists: these pages hold them all, so
+// one that is not there is no longer in the account's library.
+#define SwitifyBrowseFlag_AllPlaylists 1u
+
 typedef struct SwitifyIpcBrowseHeader {
     uint32_t struct_size;
     uint32_t abi_version;

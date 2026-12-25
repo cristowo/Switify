@@ -147,6 +147,7 @@ class SpotifyEngine {
     std::vector<Collection> playlists;
     std::vector<Collection> albums;
     std::vector<Collection> podcasts;
+    bool allPlaylists = false;  // every playlist of the account is in there
   };
 
   struct SearchResults {
