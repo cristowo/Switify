@@ -7,7 +7,8 @@ Fork de [DomazinUS/Switify](https://github.com/DomazinUS/Switify), rama `switchu
 | --- | --- |
 | ![Spotify en el reproductor de SwitchU LilyPad](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/music-spotify.jpg) | ![La carátula en la pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/lock-album.jpg) |
 
-**¿Vienes a instalarlo?** Los pasos están en la [portada de SwitchU LilyPad](https://github.com/cristowo/SwitchU#-instalar).
+**¿Vienes a instalarlo?** Descarga `Switify-LilyPad.zip` de la [última versión](https://github.com/cristowo/Switify/releases/latest):
+va encima de la app y el overlay oficiales. Los pasos están en la [portada de SwitchU LilyPad](https://github.com/cristowo/SwitchU#-instalar).
 Necesitas Spotify Premium.
 
 ### Cambios en el servicio de Switify
