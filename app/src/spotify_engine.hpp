@@ -32,6 +32,8 @@ class ZeroconfHttpServer;
 class NXPlayer;
 class NXAudioSink;
 
+struct PhonePlay;
+
 class SpotifyEngine {
  public:
   enum class State { NoConfig, WaitingForPhone, Connecting, Ready, Error };
@@ -265,6 +267,8 @@ class SpotifyEngine {
   uint32_t computedPositionLocked() const;
   void savePlaybackSession();
   bool restorePlaybackSession();
+  void showPausedSession(std::vector<Track> tracks, size_t index,
+                         const std::string& source, uint32_t positionMs);
   void refreshTrackSavedState(const std::string& uri);
   bool waitForApiRateLimitWindow();
 
@@ -277,6 +281,22 @@ class SpotifyEngine {
   std::string apiRequest(const std::string& method,
                          const std::string& path,
                          const std::string& jsonBody = "");
+
+  // Spotify Connect (dealer WebSocket + connect-state). Only active in the
+  // background service; the standalone NRO keeps these as no-ops.
+  void startConnectDealer();
+  void stopConnectDealer();
+  void connectDealerLoop();
+  // What a phone asked to hear: its context's songs, and then it plays.
+  struct PhoneLoad;
+  void playFromPhone(PhonePlay wanted);
+  void loadPhonePage(std::shared_ptr<PhoneLoad> load);
+  void startPhonePlay(PhoneLoad& load);
+  std::atomic<uint32_t> phonePlayId{0};  // the last one asked for
+  std::mutex connectMutex;
+  std::thread connectThread;
+  std::atomic<bool> connectStop{false};
+  std::atomic<bool> connectStateDirty{false};
 
   std::thread engineThread;
   std::atomic<bool> running{false};

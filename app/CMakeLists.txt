@@ -22,7 +22,7 @@ if (PLATFORM_SWITCH)
 endif ()
 
 set(VERSION_MAJOR "0")
-set(VERSION_MINOR "7")
+set(VERSION_MINOR "8")
 set(VERSION_ALTER "0")
 set(PROJECT_AUTHOR "HiroshiYamauchi")
 set(PROJECT_TITLEID "010ff000ffff0117")

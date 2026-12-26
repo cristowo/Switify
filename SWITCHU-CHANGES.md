@@ -43,6 +43,20 @@ like the original. Only the background service needs to be replaced.
 - **Gaps no longer change the song.** After a wake the decoder could report a gap
   (`OV_HOLE`), which ended the song. A few in a row are skipped; a stream of nothing
   but gaps still stops (`TrackPlayer.cpp`).
+- **A playlist shows its own cover**, not its owner's avatar (`partnerImage`,
+  `spotify_engine.cpp`). Found and first fixed by TomasUribe.
+  A cover someone uploaded is asked for as a JPEG: the size chosen before is a WebP,
+  which neither the app nor SwitchU reads.
+- **A phone can choose what plays.** Upstream's remote control only resumed what was
+  already loaded. `play` and `transfer` now start the playlist, album, artist, show,
+  liked songs or single song asked for, at that song and position
+  (`playFromPhone`, `spotify_engine.cpp`; `phone_play.hpp`). Reading both commands
+  follows TomasUribe's work. Known limits, only when controlled from Spotify's phone
+  or desktop app: a chosen song may start its playlist from another one, a song from
+  the search or a radio may have nothing after it, "Add to queue" does nothing, and
+  taking the music back does not pause the console. Starting another playlist works.
+- **Volume 0 from a phone is silence.** Protobuf leaves a 0 out of the message, which
+  was taken for no volume at all, and the last one stayed.
 - **CDN error pages are not decoded as audio.** 401/403/404/410 end the song at once;
   other non-2xx answers and unusable lengths end the read (`CDNAudioFile.cpp`).
 
@@ -68,7 +82,7 @@ fail like the official build; `ReloadCurrent` covers the sleep case. The nifm se
 the reload used is gone too (Spotify's session state is enough). Pool and FS sessions
 are the official ones.
 
-Based on tag v0.7.0, the source of the official service (Overlay 0.5.0). Use devkitA64 r30
+Based on tag v0.8.0, the source of the official service (Overlay 0.6.0). Use devkitA64 r30
 (GCC 16), like the official build: a GCC 15 build stalled on the console when requesting a
 song, and comparing the binaries showed the compiler as the difference.
 
