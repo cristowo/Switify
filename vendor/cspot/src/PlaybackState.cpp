@@ -76,7 +76,7 @@ PlaybackState::PlaybackState(std::shared_ptr<cspot::Context> ctx) {
   addCapability(CapabilityType_kSupportedTypes, -1,
                 std::vector<std::string>(
                     {"audio/track", "audio/episode", "audio/episode+track"}));
-  innerFrame.device_state.capabilities_count = 8;
+  innerFrame.device_state.capabilities_count = capabilityIndex;
 }
 
 PlaybackState::~PlaybackState() {
@@ -111,10 +111,12 @@ void PlaybackState::setPlaybackState(const PlaybackState::State state) {
 }
 
 void PlaybackState::syncWithRemote() {
-  innerFrame.state.context_uri = (char*)realloc(
-      innerFrame.state.context_uri, strlen(remoteFrame.state.context_uri) + 1);
-
-  strcpy(innerFrame.state.context_uri, remoteFrame.state.context_uri);
+  if (remoteFrame.state.context_uri) {
+    innerFrame.state.context_uri =
+        (char*)realloc(innerFrame.state.context_uri,
+                       strlen(remoteFrame.state.context_uri) + 1);
+    strcpy(innerFrame.state.context_uri, remoteFrame.state.context_uri);
+  }
 
   innerFrame.state.has_playing_track_index = true;
   innerFrame.state.playing_track_index = remoteFrame.state.playing_track_index;

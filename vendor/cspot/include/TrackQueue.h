@@ -66,7 +66,8 @@ class QueuedTrack : public std::enable_shared_from_this<QueuedTrack> {
   bool loading = false;
   // SwitchU fork: Spotify said no to this song's audio key and is being asked
   // again (TrackPlayer waits longer for it).
-  std::atomic<bool> keyRefused = false;
+  std::atomic<bool> cdnUnreached = false;  // no connection for its address: again
+  std::atomic<bool> keyRefused = false;  // its last answer was a refusal
 
   // Will return nullptr if the track is not ready
   std::shared_ptr<cspot::CDNAudioFile> getAudioFile();
@@ -92,6 +93,7 @@ class QueuedTrack : public std::enable_shared_from_this<QueuedTrack> {
   uint64_t pendingMercuryRequest = 0;
   uint32_t pendingAudioKeyRequest = 0;
   std::chrono::steady_clock::time_point firstKeyRequest{}, nextKeyRequest{};
+  std::chrono::steady_clock::time_point firstCdnRequest{}, nextCdnRequest{};
 
   std::vector<uint8_t> trackId, fileId, audioKey;
   std::string cdnUrl;

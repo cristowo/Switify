@@ -12,10 +12,12 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <memory>
 #include <new>
+#include <thread>
 
 namespace {
 
@@ -31,7 +33,10 @@ constexpr SocketInitConfig SocketConfig = {
     // background profile: two BSD sessions and no UDP allocation.
     .udp_tx_buf_size = 0,
     .udp_rx_buf_size = 0,
-    .sb_efficiency = 2,
+    // The buffer pool every socket shares: 4 (libnx's default) is about 112 KiB.
+    // With 2 the session, the dealer and an open song used it up, and socket()
+    // failed for everything else until one of them closed.
+    .sb_efficiency = 4,
     .num_bsd_sessions = 2,
     .bsd_service_type = BsdServiceType_User,
 };
@@ -164,10 +169,10 @@ int main(int, char**) {
       new (std::nothrow) switify::phase2::BackgroundBackend(*core));
   if (!backend)
     diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_OutOfMemory));
-  bool backendStarted = false;
+  std::atomic_bool stopping{false};
+  std::thread socketRetry;
   if (R_SUCCEEDED(socketInitResult)) {
-    backendStarted = backend->start();
-    if (!backendStarted) diagAbortWithResult(MAKERESULT(421, 10));
+    if (!backend->start()) diagAbortWithResult(MAKERESULT(421, 10));
     nxlog::pushHeapUsage("Spotify backend started");
   } else {
     char detail[40];
@@ -177,12 +182,28 @@ int main(int, char**) {
     core->publishServiceState(SwitifyServiceState_Error, 0);
     core->publishTrack({}, {}, detail, 0);
     nxlog::pushf("Socket initialization failed: 0x%08X", socketInitResult);
+    // A game can hold every socket session for a while: ask again until one
+    // is free, rather than staying dead until the next restart.
+    socketRetry = std::thread([&core, &backend, &stopping] {
+      while (!stopping) {
+        for (int i = 0; i < 20 && !stopping; ++i) svcSleepThread(100'000'000);
+        if (stopping) return;
+        socketInitResult = socketInitialize(&SocketConfig);
+        if (R_FAILED(socketInitResult)) continue;
+        nxlog::push("Sockets ready on a later try");
+        core->publishTrack({}, {}, {}, 0);
+        backend->start();
+        return;
+      }
+    });
   }
   abortUnless(switify::phase2::ipc_self_test::start());
 
   switify::phase2::switch_service::loop();
 
-  if (backendStarted) backend->stop();
+  stopping = true;
+  if (socketRetry.joinable()) socketRetry.join();
+  backend->stop();  // nothing if it never started
   abortUnless(switify::phase2::switch_service::exit());
   return 0;
 }

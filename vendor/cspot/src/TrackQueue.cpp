@@ -266,7 +266,6 @@ void QueuedTrack::stepLoadAudioFile(
         if (success) {
           CSPOT_LOG(info, "Got audio key");
           keyRefused = false;
-          audioKeysRefused = false;
           this->audioKey =
               std::vector<uint8_t>(audioKey.begin() + 4, audioKey.end());
 
@@ -283,8 +282,7 @@ void QueuedTrack::stepLoadAudioFile(
           const bool again = now - firstKeyRequest < patience;
           CSPOT_LOG(error, "Audio key refused, reason %d: %s", reason,
                     again ? "asking again" : "giving up on this track");
-          audioKeysRefused = true;
-          keyRefused = again;
+          keyRefused = true;
           if (again) {
             nextKeyRequest = now + std::chrono::seconds(2);
             state = State::KEY_REQUIRED;
@@ -303,9 +301,15 @@ void QueuedTrack::stepLoadCDNUrl(const std::string& accessKey) {
     return;
   }
 
+  const auto askedAt = std::chrono::steady_clock::now();
+  if (askedAt < nextCdnRequest) return;  // it could not connect a moment ago
+  if (firstCdnRequest == std::chrono::steady_clock::time_point{})
+    firstCdnRequest = askedAt;
+
   // Request CDN URL
   CSPOT_LOG(info, "Received access key, fetching CDN URL...");
 
+  bool answered = false;
   try {
 
     std::string requestUrl = string_format(
@@ -319,6 +323,7 @@ void QueuedTrack::stepLoadCDNUrl(const std::string& accessKey) {
 
     // Wait for response
     std::string_view result = req->body();
+    answered = true;
 
 #ifdef BELL_ONLY_CJSON
     cJSON* jsonResult = cJSON_Parse(result.data());
@@ -331,11 +336,21 @@ void QueuedTrack::stepLoadCDNUrl(const std::string& accessKey) {
 #endif
 
     CSPOT_LOG(info, "Received CDN URL, %s", cdnUrl.c_str());
+    cdnUnreached = false;
     state = State::READY;
     loadedSemaphore->give();
   } catch (...) {
     CSPOT_LOG(error, "Cannot fetch CDN URL");
     if (!ctx->session->isOnline()) return;  // still CDN_REQUIRED: retried
+    // New connections can fail for a while with the session still up (a game
+    // starting, the Wi-Fi changing). Giving up at once threw away the whole
+    // queue, 31 songs in a row.
+    const auto now = std::chrono::steady_clock::now();
+    if (!answered && now - firstCdnRequest < std::chrono::seconds(90)) {
+      cdnUnreached = true;
+      nextCdnRequest = now + std::chrono::seconds(2);
+      return;
+    }
     state = State::FAILED;
     loadedSemaphore->give();
   }

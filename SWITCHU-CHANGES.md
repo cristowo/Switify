@@ -34,8 +34,29 @@ like the original. Only the background service needs to be replaced.
   with a refusal; the song was skipped at once, and so was the whole queue, in
   silence. The reason is logged now. Reason 2 is asked again for up to a minute (one
   request about every ten seconds), any other for five seconds. Status flag
-  `SwitifyStatusFlag_Refused` (bit 9) is set until a key arrives, so SwitchU can say
-  why nothing sounds (`TrackQueue.cpp`).
+  `SwitifyStatusFlag_Refused` (bit 9) is set while the song that should be playing is
+  refused, so SwitchU can say why nothing sounds; one refused while it loads ahead
+  does not count (`TrackQueue.cpp`, `TrackPlayer.cpp`).
+- **Signing in with a code.** SwitchU shows Spotify's code (or its QR), and leaves the
+  tokens in `/config/Switify/oauth.json`. On its next start the service signs in with
+  them once and saves the usual `credentials.json`. If Login5 then rejects that
+  credential, as it does for some new sign-ins, the token from the code is renewed and
+  used instead. Status flag `SwitifyStatusFlag_CodeSignIn` (bit 10) says this build can
+  do it. The Switify app's own sign-in works as before (`spotify_engine.cpp`).
+  The device flow follows NXtify (noesio582/NXtify, GPL-3.0).
+- **It keeps trying.** With no socket session free at start (a game can hold them all)
+  the service stayed dead until the next restart: it asks again every two seconds. It
+  reconnects after 5 s, then 10, 20 and 30, instead of always 30. If Spotify's list of
+  servers cannot be read it uses the known ones. A session file it cannot read is kept,
+  and running out of memory while saving it no longer ends the service. From NXtify.
+- **More socket buffers.** `sb_efficiency` is 4 (libnx's default), not 2: about 56 KiB
+  more. The shared pool ran out with the session, the dealer and a song open, and no
+  new connection could be made (`connect returned -66`; SwitchU showed "Couldn't
+  connect to server") for up to a minute. The log now gives the errno too.
+- **A song's address is asked for again.** With no new connection to be had for a
+  moment (the session still up), every song loading ahead was given up at once and the
+  queue skipped dozens. It tries again every two seconds, for up to 90
+  (`TrackQueue.cpp`).
 - **New IPC command `GetAudioLevels` (38).** Returns 32 band levels of what is
   playing, for SwitchU's bars. They are computed only when requested, so nothing
   runs while a game plays unless a client asks (`switify_service.cpp`,
@@ -43,6 +64,10 @@ like the original. Only the background service needs to be replaced.
 - **Gaps no longer change the song.** After a wake the decoder could report a gap
   (`OV_HOLE`), which ended the song. A few in a row are skipped; a stream of nothing
   but gaps still stops (`TrackPlayer.cpp`).
+- **A search no longer runs out of memory** (`std::bad_alloc`): what nothing reads of
+  Spotify's answer is dropped while it is parsed (`partner_json.hpp`).
+- **The songs of a page bring their picture** (`GetBrowseItemImage`), not only the
+  playlists and albums (`background_backend.cpp`).
 - **A playlist shows its own cover**, not its owner's avatar (`partnerImage`,
   `spotify_engine.cpp`). Found and first fixed by TomasUribe.
   A cover someone uploaded is asked for as a JPEG: the size chosen before is a WebP,

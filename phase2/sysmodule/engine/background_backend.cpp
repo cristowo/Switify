@@ -17,7 +17,9 @@ namespace {
 
 constexpr auto PollInterval = std::chrono::milliseconds(50);
 constexpr auto SnapshotInterval = std::chrono::milliseconds(250);
-constexpr auto ReconnectInterval = std::chrono::seconds(30);
+// Soon at first, then slower: a refused sign-in must not hammer Spotify.
+constexpr auto ReconnectFirst = std::chrono::seconds(5);
+constexpr auto ReconnectMost = std::chrono::seconds(30);
 constexpr auto ResourceLogInterval = std::chrono::seconds(30);
 constexpr const char* CredentialsFile = "/config/Switify/credentials.json";
 constexpr const char* ArtworkUrlFile =
@@ -378,6 +380,7 @@ void BackgroundBackend::completeBrowse(uint64_t generation, BrowsePage page) {
         case BrowseEntryType::Track:
           item.kind = SwitifyBrowseItemKind_Track;
           item.duration_ms = entry.track.durationMs;
+          refs.push_back({index, {}, entry.track.imageUrl});
           break;
         case BrowseEntryType::Collection:
           item.kind = collectionKind(entry.collection.kind);
@@ -1206,7 +1209,8 @@ void BackgroundBackend::run() {
   auto nextSnapshot = std::chrono::steady_clock::now();
   auto nextResourceLog =
       std::chrono::steady_clock::now() + ResourceLogInterval;
-  nextReconnect = std::chrono::steady_clock::now() + ReconnectInterval;
+  auto reconnectWait = ReconnectFirst;
+  nextReconnect = std::chrono::steady_clock::now() + reconnectWait;
 
   while (running.load()) {
     try {
@@ -1231,9 +1235,11 @@ void BackgroundBackend::run() {
           now >= nextReconnect) {
         nxlog::push("Background Spotify reconnect requested");
         engine.retryConnection();
-        nextReconnect = now + ReconnectInterval;
+        reconnectWait = std::min(reconnectWait * 2, ReconnectMost);
       } else if (engine.state() != SpotifyEngine::State::Error) {
-        nextReconnect = now + ReconnectInterval;
+        if (engine.state() == SpotifyEngine::State::Ready)
+          reconnectWait = ReconnectFirst;
+        nextReconnect = now + reconnectWait;
       }
     } catch (const std::bad_alloc&) {
       uint64_t generation = 0;

@@ -61,13 +61,16 @@ void PlainConnection::connect(const std::string& apAddress) {
 
   // find the right ai, connect to server
   bool connected = false;
+  int lastError = 0;
   for (ai = airoot; ai; ai = ai->ai_next) {
     if (ai->ai_family != AF_INET && ai->ai_family != AF_INET6)
       continue;
 
     this->apSock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-    if (this->apSock < 0)
+    if (this->apSock < 0) {
+      lastError = getErrno();
       continue;
+    }
 
 #ifdef _WIN32
     u_long nonBlocking = 1;
@@ -82,6 +85,7 @@ void PlainConnection::connect(const std::string& apAddress) {
                                   ai->ai_addrlen);
     if (connectResult != 0) {
       const int error = getErrno();
+      lastError = error;
 #ifdef _WIN32
       const bool pending = error == WSAEWOULDBLOCK || error == WSAEINPROGRESS;
 #else
@@ -154,7 +158,9 @@ void PlainConnection::connect(const std::string& apAddress) {
 
   freeaddrinfo(airoot);
   if (!connected)
-    throw std::runtime_error("TCP connection to Spotify access point failed");
+    throw std::runtime_error(
+        "TCP connection to Spotify access point failed (errno " +
+        std::to_string(lastError) + ")");
   CSPOT_LOG(debug, "Connected to spotify server");
 }
 

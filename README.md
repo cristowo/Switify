@@ -7,23 +7,34 @@ Fork de [DomazinUS/Switify](https://github.com/DomazinUS/Switify), rama `switchu
 | --- | --- |
 | ![Spotify en el reproductor de SwitchU LilyPad](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/music-spotify.jpg) | ![La carátula en la pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/lock-album.jpg) |
 
-**¿Vienes a instalarlo?** Descarga `Switify-LilyPad.zip` de la [última versión](https://github.com/cristowo/Switify/releases/latest):
-va encima de la app y el overlay oficiales. Los pasos están en la [portada de SwitchU LilyPad](https://github.com/cristowo/SwitchU#-instalar).
-Necesitas Spotify Premium.
+## ⬇ [Descargar Switify-LilyPad.zip](https://github.com/cristowo/Switify/releases/latest/download/Switify-LilyPad.zip)
+
+**No hace falta el Switify original.** Necesitas Spotify Premium y [SwitchU LilyPad](https://github.com/cristowo/SwitchU-LilyPad) 2.3.0 o posterior.
+
+1. Extráelo en la raíz de la SD y reinicia.
+2. En HOME: **Ajustes → Música → Spotify y YouTube → Iniciar sesión en Spotify**, y escanea el QR con el móvil.
+
+¿Ya usabas el original? Extrae este encima: tu sesión se conserva. Todo lo demás, en la
+[portada de SwitchU LilyPad](https://github.com/cristowo/SwitchU-LilyPad/blob/master/README.es.md#-añadir-spotify).
+
+**In English:** you don't need the original Switify. Extract the zip to the root of the SD card, reboot and, on HOME, open
+**Settings → Music → Spotify and YouTube → Sign in to Spotify**. [More](https://github.com/cristowo/SwitchU-LilyPad#-add-spotify).
 
 ### Cambios en el servicio de Switify
 
 El detalle está en `SWITCHU-CHANGES.md` de Switify.
 
+- **Iniciar sesión con un código** desde SwitchU, sin la app de Switify.
 - **Barras reales** (`GetAudioLevels`, comando 38): 32 bandas del audio, solo si alguien las pide.
 - **Retomar tras suspender** (`ReloadCurrent`, comando 39): espera la sesión y sigue la misma canción donde iba.
 - **Playlists fijadas en HOME** (comandos 40 a 43): URI e imagen de una playlist, y reproducirla por su URI.
 - **Sin cortes al reconectar**: guarda unos segundos de canción por adelantado y sigue el mismo stream.
+- **Insiste en conectar**: si no hay red o conexiones libres, lo vuelve a intentar.
 - **Más estable**: el CDN y los saltos rápidos de canción ya no lo cierran ni cambian de canción.
 - **Menos memoria**: el heap crece en pasos de 2 MiB y cuenta como applet, así abrir HOME sobre un juego no agota la memoria del sistema.
 
 Con el servicio **oficial** de Switify, Spotify también funciona, pero sin barras reales y
-con saltos o silencio al despertar. El overlay y la app oficiales sirven tal cual.
+con saltos o silencio al despertar. El overlay y la app oficiales son opcionales, y sirven tal cual.
 
 ### Protocolo
 

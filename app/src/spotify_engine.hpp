@@ -275,6 +275,10 @@ class SpotifyEngine {
   std::string userToken(const std::string& scopes);
   std::string spotifyClientToken();
   std::string login5AccessToken();
+  // The sign-in made with a code in SwitchU's menu (oauth.json).
+  void loadOAuth();
+  void saveOAuth();
+  std::string refreshOAuth(int* expiresIn = nullptr);
   std::string partnerRequest(const std::string& operation,
                              const std::string& variablesJson);
   std::string connectRequest(const std::string& url);
@@ -369,6 +373,8 @@ class SpotifyEngine {
   std::string cachedLogin5Token;
   long long login5TokenExpiresAt = 0;
   long long login5RetryAfter = 0;
+  std::string oauthRefreshToken;
+  std::string oauthNewToken;  // just signed in: goes before the saved credential
   std::atomic<long long> apiRetryAfter{0};
 
   std::shared_ptr<cspot::LoginBlob> loginBlob;

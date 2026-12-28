@@ -4,6 +4,7 @@
 #include <mbedtls/entropy.h>      // for mbedtls_entropy_free, mbedtls_entro...
 #include <mbedtls/net_sockets.h>  // for mbedtls_net_connect, mbedtls_net_free
 #include <mbedtls/ssl.h>          // for mbedtls_ssl_conf_authmode, mbedtls_...
+#include <cerrno>                 // for errno
 #include <cstring>                // for strlen, NULL
 #include <stdexcept>              // for runtime_error
 
@@ -39,10 +40,12 @@ bell::TLSSocket::TLSSocket() {
 
 void bell::TLSSocket::open(const std::string& hostUrl, uint16_t port) {
   int ret;
+  errno = 0;
   if ((ret = mbedtls_net_connect(&server_fd, hostUrl.c_str(),
                                  std::to_string(port).c_str(),
                                  MBEDTLS_NET_PROTO_TCP)) != 0) {
-    BELL_LOG(error, "http_tls", "failed! connect returned %d\n", ret);
+    BELL_LOG(error, "http_tls", "failed! connect returned %d (errno %d)\n", ret,
+             errno);
     // Continuing into mbedtls_ssl_handshake with an invalid network context
     // obscures the original DNS/TCP error and can leave callers blocked in a
     // handshake that can never succeed. Let the HTTP layer retry or report the

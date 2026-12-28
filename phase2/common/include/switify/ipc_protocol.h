@@ -131,6 +131,8 @@ typedef enum SwitifyStatusFlag {
     SwitifyStatusFlag_Reloading = 1u << 8u,
     // SwitchU fork: Spotify refuses the songs' audio keys: nothing sounds.
     SwitifyStatusFlag_Refused = 1u << 9u,
+    // SwitchU fork: this build signs in from oauth.json (a code on the menu).
+    SwitifyStatusFlag_CodeSignIn = 1u << 10u,
 } SwitifyStatusFlag;
 
 typedef enum SwitifyControlResult {

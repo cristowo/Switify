@@ -166,13 +166,19 @@ void TrackPlayer::runTask() {
       int waitedMs = 0;
       while (track->state != QueuedTrack::State::READY &&
              track->state != QueuedTrack::State::FAILED && isRunning &&
-             !pendingReset && waitedMs < (track->keyRefused ? 90000 : 20000)) {
+             !pendingReset &&
+             waitedMs < (track->keyRefused || track->cdnUnreached ? 90000
+                                                                  : 20000)) {
         track->loadedSemaphore->twait(500);
+        // Of the song waited for, not of one loading ahead: that one said
+        // "refused" over a song that was playing.
+        if (track->keyRefused) audioKeysRefused = true;
         // Offline time doesn't count: the track loads once it reconnects.
         if (ctx->session->isOnline()) waitedMs += 500;
       }
 
       if (track->state != QueuedTrack::State::READY) {
+        if (track->keyRefused) audioKeysRefused = true;
         CSPOT_LOG(error, "Track failed to load after %d ms, skipping it",
                   waitedMs);
         this->eofCallback();
@@ -181,6 +187,7 @@ void TrackPlayer::runTask() {
     }
 
     CSPOT_LOG(info, "Got track ID=%s", track->identifier.c_str());
+    audioKeysRefused = false;
 
     currentSongPlaying = true;
 

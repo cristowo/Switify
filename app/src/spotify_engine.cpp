@@ -35,6 +35,7 @@
 #include "ZeroconfHttpServer.h"
 #include "app_settings.hpp"
 #include "nlohmann/json.hpp"
+#include "partner_json.hpp"
 #include "phone_play.hpp"
 #include "protobuf/login5.pb.h"
 
@@ -62,6 +63,7 @@ namespace {
 constexpr const char* CONFIG_DIR = "/config/Switify";
 constexpr const char* CREDENTIALS_FILE =
     "/config/Switify/credentials.json";
+constexpr const char* OAUTH_FILE = "/config/Switify/oauth.json";
 constexpr const char* CREDENTIALS_FILE_POC =
     "/config/switify-poc/credentials.json";
 constexpr const char* NO_MIGRATION_FILE =
@@ -1113,7 +1115,8 @@ uint32_t SpotifyEngine::computedPositionLocked() const {
   return static_cast<uint32_t>(position);
 }
 
-void SpotifyEngine::savePlaybackSession() {
+// Called from the player's events: running out of memory here must not end it.
+void SpotifyEngine::savePlaybackSession() try {
   Json session;
   {
     std::lock_guard<std::mutex> lock(dataMutex);
@@ -1168,6 +1171,8 @@ void SpotifyEngine::savePlaybackSession() {
   std::remove(PLAYBACK_SESSION_FILE);
   if (std::rename(temporary.c_str(), PLAYBACK_SESSION_FILE) != 0)
     nxlog::push("Could not commit local playback session");
+} catch (const std::exception& error) {
+  nxlog::pushf("Playback session not saved: %s", error.what());
 }
 
 // There, paused: the first Play loads it.
@@ -1268,9 +1273,8 @@ bool SpotifyEngine::restorePlaybackSession() {
                  static_cast<unsigned>(trackCount), positionMs);
     return true;
   } catch (const std::exception& error) {
+    // It stays: this may only be a lack of memory, and the next song replaces it.
     nxlog::pushf("Ignoring invalid local playback session: %s", error.what());
-    std::lock_guard<std::mutex> persistenceLock(playbackPersistenceMutex);
-    std::remove(PLAYBACK_SESSION_FILE);
     return false;
   }
 }
@@ -1601,6 +1605,7 @@ bool SpotifyEngine::forgetCredentials() {
   // Keep the old POC credential intact, but leave a marker so the standalone
   // app does not silently import it again after the user explicitly signs out.
   const int removed = std::remove(CREDENTIALS_FILE);
+  std::remove(OAUTH_FILE);
   std::remove(PLAYBACK_SESSION_FILE);
   std::remove((std::string(PLAYBACK_SESSION_FILE) + ".tmp").c_str());
   std::ofstream marker(NO_MIGRATION_FILE);
@@ -1768,6 +1773,76 @@ std::string SpotifyEngine::spotifyClientToken() {
   }
 }
 
+// {"refresh_token"} and, until it has been used to sign in, the "access_token"
+// the menu got with it. No dates: the console's clock may be off.
+void SpotifyEngine::loadOAuth() {
+  oauthRefreshToken.clear();
+  oauthNewToken.clear();
+  const std::string text = readFile(OAUTH_FILE);
+  if (text.empty()) return;
+  try {
+    const Json saved = Json::parse(text);
+    oauthRefreshToken = saved.value("refresh_token", "");
+    oauthNewToken = saved.value("access_token", "");
+  } catch (const std::exception&) {
+    nxlog::push("Ignoring an unreadable oauth.json");
+  }
+}
+
+void SpotifyEngine::saveOAuth() {
+  Json saved = {{"refresh_token", oauthRefreshToken}};
+  if (!oauthNewToken.empty()) saved["access_token"] = oauthNewToken;
+  const std::string temporary = std::string(OAUTH_FILE) + ".tmp";
+  {
+    std::ofstream file(temporary, std::ios::trunc);
+    file << saved.dump();
+    if (!file.good()) return;
+  }
+  std::remove(OAUTH_FILE);
+  std::rename(temporary.c_str(), OAUTH_FILE);
+}
+
+// A new access token, or "". Spotify saying no for good (a sign-in revoked)
+// forgets it; no connection does not.
+std::string SpotifyEngine::refreshOAuth(int* expiresIn) {
+  if (oauthRefreshToken.empty()) return "";
+  try {
+    const std::string form =
+        std::string("grant_type=refresh_token&client_id=") + WEB_CLIENT_ID +
+        "&refresh_token=" + urlEncode(oauthRefreshToken);
+    const auto response = webRequest(
+        "https://accounts.spotify.com/api/token", "POST",
+        std::vector<uint8_t>(form.begin(), form.end()),
+        {{"Content-Type", "application/x-www-form-urlencoded"},
+         {"Accept", "application/json"}},
+        &running);
+    if (response.statusCode == 400) {
+      nxlog::push("The code sign-in is no longer valid");
+      oauthRefreshToken.clear();
+      oauthNewToken.clear();
+      std::remove(OAUTH_FILE);
+      return "";
+    }
+    if (response.statusCode != 200) {
+      nxlog::pushf("OAuth refresh failed (HTTP %d)", response.statusCode);
+      return "";
+    }
+    const Json body = Json::parse(responseText(response.body));
+    const std::string token = body.value("access_token", "");
+    const std::string next = body.value("refresh_token", "");
+    if (expiresIn) *expiresIn = body.value("expires_in", 3600);
+    if (!next.empty() && next != oauthRefreshToken) {
+      oauthRefreshToken = next;
+      saveOAuth();
+    }
+    nxlog::push("OAuth access token refreshed");
+    return token;
+  } catch (const std::exception& error) {
+    nxlog::pushf("OAuth refresh failed: %s", error.what());
+    return "";
+  }
+}
+
 std::string SpotifyEngine::login5AccessToken() {
   auto context = ctx;
   if (!context || !running) return "";
@@ -1825,7 +1900,15 @@ std::string SpotifyEngine::login5AccessToken() {
       nxlog::pushf("Login5 rejected stored credential (code=%d)", errorCode);
       pb_release(LoginResponse_fields, &loginResponse);
       login5RetryAfter = now + 5000;
-      return "";
+      // Some new accounts are always refused here: the code sign-in's own
+      // token does the same job.
+      int expiresIn = 3600;
+      cachedLogin5Token = refreshOAuth(&expiresIn);
+      login5TokenExpiresAt =
+          cachedLogin5Token.empty()
+              ? 0
+              : now + std::max(60, expiresIn - 60) * 1000LL;
+      return cachedLogin5Token;
     }
 
     cachedLogin5Token = loginResponse.response.ok.access_token;
@@ -1901,7 +1984,6 @@ std::string SpotifyEngine::partnerRequest(
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
                              .count();
-    const std::string body = responseText(response.body);
     nxlog::pushf("Pathfinder %s -> HTTP %d, %d bytes, %lld ms",
                  operation.c_str(), response.statusCode,
                  static_cast<int>(response.body.size()),
@@ -1917,7 +1999,9 @@ std::string SpotifyEngine::partnerRequest(
 
     std::string detail;
     try {
-      const Json payload = Json::parse(body);
+      const Json payload =
+          parsePartnerJson(response.body, operation == "searchDesktop");
+      std::vector<uint8_t>().swap(response.body);
       const auto errors = payload.find("errors");
       if (errors != payload.end() && errors->is_array() && !errors->empty()) {
         detail = jsonString(errors->front(), "message");
@@ -1925,7 +2009,7 @@ std::string SpotifyEngine::partnerRequest(
       }
       if (response.statusCode >= 200 && response.statusCode < 300 &&
           detail.empty())
-        return body;
+        return payload.dump();
       if (detail.empty()) {
         const auto error = payload.find("error");
         if (error != payload.end()) {
@@ -3651,8 +3735,10 @@ void SpotifyEngine::run() {
       cached.clear();
     }
   }
+  loadOAuth();
+  if (cached.empty() && !oauthNewToken.empty()) loggedInSemaphore->give();
 
-  if (cached.empty()) {
+  if (cached.empty() && oauthNewToken.empty()) {
     if (!interactiveAuthentication.load()) {
       setState(State::NoConfig,
                "Open the Switify app and sign in before using the overlay");
@@ -3689,6 +3775,14 @@ void SpotifyEngine::run() {
   while (running) {
   setState(State::Connecting, "Connecting securely to Spotify...");
   try {
+    // Signed in from the menu: with that token, once. What Spotify gives for
+    // it is the credential saved from then on.
+    const bool codeSignIn = !oauthNewToken.empty();
+    if (codeSignIn) {
+      loginBlob->authType = AuthenticationType_AUTHENTICATION_SPOTIFY_TOKEN;
+      loginBlob->username.clear();
+      loginBlob->authData.assign(oauthNewToken.begin(), oauthNewToken.end());
+    }
     ctx = cspot::Context::createFromBlob(loginBlob);
     ctx->config.clientId = WEB_CLIENT_ID;
     {
@@ -3705,13 +3799,42 @@ void SpotifyEngine::run() {
     ctx->session->connectWithRandomAp();
     ctx->config.authData = ctx->session->authenticate(loginBlob);
     if (ctx->config.authData.empty()) {
+      if (codeSignIn) {
+        // An hour old already, perhaps: with a new one on the next try. If
+        // there is none to be had, back to the account from before.
+        nxlog::push("The code sign-in's token was refused");
+        const std::string fresh = refreshOAuth();
+        if (!fresh.empty()) {
+          oauthNewToken = fresh;
+          saveOAuth();
+        } else if (oauthRefreshToken.empty()) {
+          if (cached.empty()) {
+            setState(State::NoConfig, "Sign in to Spotify again");
+            return;
+          }
+          loginBlob->loadJson(cached);
+        }
+      }
       throw std::runtime_error("Spotify authentication failed");
+    }
+    ctx->config.username = loginBlob->username;
+    if (codeSignIn) {
+      // The session signs in again with this blob when the connection drops,
+      // and the token only lasts an hour.
+      loginBlob->authType =
+          AuthenticationType_AUTHENTICATION_STORED_SPOTIFY_CREDENTIALS;
+      loginBlob->authData = ctx->config.authData;
+      nxlog::push("Signed in with the menu's code");
     }
     ctx->config.accessTokenProvider =
         [this]() { return userToken("streaming"); };
     {
       std::ofstream file(CREDENTIALS_FILE);
       file << ctx->getCredentialsJson();
+    }
+    if (codeSignIn) {
+      oauthNewToken.clear();
+      saveOAuth();
     }
     std::remove(NO_MIGRATION_FILE);
 

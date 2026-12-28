@@ -293,6 +293,7 @@ void ServiceCore::configureCommands(bool accepting, uint64_t capabilities,
   std::scoped_lock lock(mutex);
   acceptingCommands = accepting;
   advertisedCapabilities = capabilities | SwitifyIpcCapability_Status;
+  setFlagLocked(SwitifyStatusFlag_CodeSignIn, accepting);
   if (!accepting) {
     commandHead = 0;
     commandCount = 0;

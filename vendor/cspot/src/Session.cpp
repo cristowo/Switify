@@ -74,7 +74,15 @@ void Session::connect(std::unique_ptr<cspot::PlainConnection> connection) {
 
 void Session::connectWithRandomAp() {
   auto apResolver = std::make_unique<ApResolve>("");
-  auto addresses = apResolver->fetchApAddresses();
+  std::vector<std::string> addresses;
+  try {
+    addresses = apResolver->fetchApAddresses();
+  } catch (const std::exception& error) {
+    CSPOT_LOG(error, "Spotify AP resolver failed: %s; using known ones",
+              error.what());
+    addresses = {"ap.spotify.com:4070", "ap-gew1.spotify.com:4070",
+                 "ap-guc3.spotify.com:4070", "ap-gae2.spotify.com:4070"};
+  }
   std::string lastError = "No Spotify access points were available";
 
   for (size_t index = 0; index < addresses.size(); ++index) {
@@ -104,6 +112,10 @@ void Session::connectWithRandomAp() {
 std::vector<uint8_t> Session::authenticate(std::shared_ptr<LoginBlob> blob) {
   // save auth blob for reconnection purposes
   authBlob = blob;
+  // The packet's field is a fixed buffer.
+  if (blob->authData.size() >
+      sizeof(LoginCredentials{}.auth_data.bytes))
+    throw std::runtime_error("Spotify credential too long");
   // prepare authentication request proto
   auto data = challenges->prepareAuthPacket(blob->authData, blob->authType,
                                             deviceId, blob->username);
@@ -117,6 +129,9 @@ std::vector<uint8_t> Session::authenticate(std::shared_ptr<LoginBlob> blob) {
       APWelcome welcome;
       CSPOT_LOG(debug, "Authorization successful");
       pbDecode(welcome, APWelcome_fields, packet.data);
+      // Signing in with a token sends no name: this is where it comes from.
+      if (welcome.canonical_username[0] != '\0')
+        blob->username = welcome.canonical_username;
       return std::vector<uint8_t>(welcome.reusable_auth_credentials.bytes,
                                   welcome.reusable_auth_credentials.bytes +
                                       welcome.reusable_auth_credentials.size);
